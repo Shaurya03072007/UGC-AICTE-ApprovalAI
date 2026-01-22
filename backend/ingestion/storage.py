@@ -1,11 +1,20 @@
 import shutil
 import hashlib
 import os
+import re
 from datetime import datetime
 from fastapi import UploadFile, HTTPException
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(BASE_DIR, "data", "raw")
+
+def validate_institution_id(institution_id: str):
+    """
+    Validates the institution_id to prevent directory traversal and ensure format.
+    Allows alphanumeric, underscores, and hyphens.
+    """
+    if not re.match(r"^[a-zA-Z0-9_-]+$", institution_id):
+        raise HTTPException(status_code=400, detail="Invalid institution ID format.")
 
 def get_file_hash(file_path: str) -> str:
     sha256_hash = hashlib.sha256()
@@ -18,6 +27,8 @@ def save_upload(file: UploadFile, institution_id: str) -> dict:
     """
     Save the uploaded CSV with immutable versioning.
     """
+    validate_institution_id(institution_id)
+
     if not file.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are allowed.")
         
@@ -47,6 +58,8 @@ def get_latest_file(institution_id: str) -> str:
     """
     Retrieves the most recent CSV file path for an institution.
     """
+    validate_institution_id(institution_id)
+
     inst_dir = os.path.join(DATA_DIR, institution_id)
     if not os.path.exists(inst_dir):
         return None
