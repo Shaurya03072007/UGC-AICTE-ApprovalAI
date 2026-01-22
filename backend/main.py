@@ -1,8 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import os
 import sys
+import logging
 
 # FIX: Allow running `uvicorn main:app` from inside the backend directory
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,6 +17,20 @@ app = FastAPI(
     description="Automated governance and compliance scoring system.",
     version="1.0.0"
 )
+
+# Global Error Handler
+@app.middleware("http")
+async def global_exception_handler(request: Request, call_next):
+    try:
+        response = await call_next(request)
+        return response
+    except Exception as e:
+        # In production, we'd log this securely
+        logging.error(f"Global Exception: {str(e)}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal Server Error. Please contact support."}
+        )
 
 from backend.database.db import init_db
 

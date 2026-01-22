@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle, FileText, MessageSquare, AlertCircle } from
 import ExplanationView from '../components/ExplanationView';
 import Chatbot from '../components/Chatbot';
 import ComplaintModal from '../components/ComplaintModal';
+import FileUpload from '../components/FileUpload';
 
 export default function Dashboard() {
     const { user, API_URL } = useAuth();
@@ -14,24 +15,22 @@ export default function Dashboard() {
     const [tab, setTab] = useState('REPORT'); // REPORT | CHAT
     const [isComplaintOpen, setIsComplaintOpen] = useState(false);
 
+    const fetchReport = async () => {
+        try {
+            const res = await axios.get(`${API_URL}/api/institutions/${user.institution_id}/report`, {
+                headers: { Authorization: `Bearer ${user.token}` }
+            });
+            setReport(res.data);
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
-        const fetchReport = async () => {
-            try {
-                const res = await axios.get(`${API_URL}/api/institutions/${user.institution_id}/report`, {
-                    headers: { Authorization: `Bearer ${user.token}` }
-                });
-                setReport(res.data);
-            } catch (err) {
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
         if (user) fetchReport();
     }, [user]);
-
-    if (loading) return <div className="p-8 text-white">Loading Regulatory Assessment...</div>;
-    if (!report) return <div className="p-8 text-white">No data available for {user.institution_id}.</div>;
 
     return (
         <div className="min-h-screen bg-slate-950 text-slate-200 font-sans">
@@ -58,7 +57,13 @@ export default function Dashboard() {
             </header>
 
             <main className="p-8 max-w-7xl mx-auto">
-                {tab === 'REPORT' ? (
+                <FileUpload onUploadSuccess={fetchReport} />
+
+                {loading ? (
+                    <div className="p-8 text-white">Loading Regulatory Assessment...</div>
+                ) : !report ? (
+                    <div className="p-8 text-white">No data available for {user.institution_id}. Please upload data.</div>
+                ) : tab === 'REPORT' ? (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                         {/* Status Badge */}
                         <div className="mb-12 flex justify-center">
