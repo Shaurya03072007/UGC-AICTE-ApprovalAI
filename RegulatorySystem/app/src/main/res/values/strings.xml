@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Regulatory System</string>
+    <string name="server_ip">10.23.96.151</string>
+</resources>

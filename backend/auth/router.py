@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 from datetime import timedelta
+from pydantic import BaseModel
 from backend.database import db, models
 from backend.auth import jwt
 from backend.auth.monitor import get_current_user, require_admin
@@ -18,6 +19,13 @@ async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
+    
+    if user.is_deleted:
+        raise HTTPException(status_code=403, detail="Your account has been deleted permanently.")
+        
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Your account is disabled. Please appeal to administrator.")
+
     if not user.is_approved:
         raise HTTPException(status_code=403, detail="Account pending approval by Administrator.")
 
@@ -102,3 +110,23 @@ async def approve_user(user_id: int, current_user: models.User = Depends(require
     user.is_approved = True
     db.commit()
     return {"msg": f"User {user.email} approved."}
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+@router.post("/reset-password")
+async def reset_password(
+    data: PasswordChange, 
+    current_user: models.User = Depends(get_current_user), 
+    db: Session = Depends(db.get_db)
+):
+    # Verify old password
+    if not jwt.verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+    
+    # Set new password
+    current_user.hashed_password = jwt.get_password_hash(data.new_password)
+    db.commit()
+    
+    return {"msg": "Password updated successfully."}

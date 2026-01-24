@@ -3,22 +3,56 @@ import axios from 'axios';
 
 const AuthContext = createContext();
 
-const API_URL = "http://localhost:8000";
+const getApiUrl = () => {
+    const host = window.location.hostname;
+    // If running locally on computer, use localhost
+    if (host === 'localhost' || host === '127.0.0.1') {
+        return "http://localhost:8000";
+    }
+    // If running on Emulator (10.0.2.2) or Physical Device (192.x, 10.x), 
+    // assume backend is running on the same IP as the frontend
+    return `http://${host}:8000`;
+};
+
+const API_URL = getApiUrl();
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(localStorage.getItem("token"));
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    // Helper to decode JWT without external library
+    const parseJwt = (token) => {
+        try {
+            return JSON.parse(atob(token.split('.')[1]));
+        } catch (e) {
+            return null;
+        }
+    };
 
     useEffect(() => {
-        if (token) {
-            // In a real app, we'd validate the token with /me endpoint.
-            // For hackathon, we decode or trust it.
-            localStorage.setItem("token", token);
-            // Optionally decode JWT here to get role/email
-        } else {
-            localStorage.removeItem("token");
-        }
+        const initAuth = async () => {
+            if (token) {
+                const decoded = parseJwt(token);
+                if (decoded) {
+                    // Restore user session from token
+                    setUser({
+                        email: decoded.sub,
+                        role: decoded.role,
+                        institution_id: decoded.inst_id, // Ensure this matches backend claim
+                        token: token
+                    });
+                    localStorage.setItem("token", token);
+                } else {
+                    localStorage.removeItem("token");
+                    setToken(null);
+                }
+            } else {
+                localStorage.removeItem("token");
+            }
+            setLoading(false);
+        };
+        initAuth();
     }, [token]);
 
     const login = async (email, password) => {
@@ -30,14 +64,24 @@ export const AuthProvider = ({ children }) => {
 
             const res = await axios.post(`${API_URL}/auth/token`, formData);
             if (res.data.access_token) {
-                setToken(res.data.access_token);
-                // In production, decode JWT. Here we rely on response
-                setUser({ email, role: res.data.role, token: res.data.access_token });
-                return res.data.role; // Return role for navigation
+                const accessToken = res.data.access_token;
+                const role = res.data.role;
+                const institution_id = res.data.institution_id; // Get explicit ID from response
+
+                setToken(accessToken);
+                setUser({
+                    email,
+                    role: role,
+                    institution_id: institution_id,
+                    token: accessToken
+                });
+
+                return role;
             }
         } catch (error) {
             console.error("Login failed", error);
-            alert(error.response?.data?.detail || "Login Failed");
+            const msg = error.response?.data?.detail || "Login Failed";
+            alert(msg);
             return false;
         } finally {
             setLoading(false);
@@ -47,6 +91,7 @@ export const AuthProvider = ({ children }) => {
     const logout = () => {
         setToken(null);
         setUser(null);
+        localStorage.removeItem("token");
     };
 
     return (

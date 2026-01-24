@@ -8,9 +8,9 @@ def apply_regulatory_policy(branch_result: Dict[str, Any]) -> Dict[str, Any]:
     scores = branch_result["scores"]
     meta = branch_result["meta"]
     
-    comp = scores["compliance"]
-    stress = scores["stress"]
-    outcome = scores["outcome"]
+    comp = scores.get("compliance") or 0.0
+    stress = scores.get("stress") or 0.0
+    outcome = scores.get("outcome") or 0.0
     
     decision = "APPROVED" # Default optimism
     reasons = []

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from typing import List, Optional
+from pydantic import BaseModel
 import os
 from datetime import datetime
 
@@ -20,7 +21,10 @@ def get_review_queue(
     Lists all institutions with their Lock Status.
     """
     # 1. Get all institutions from DB
-    institutions = db.query(models.User).filter(models.User.role == models.Role.INSTITUTION).all()
+    institutions = db.query(models.User).filter(
+        models.User.role == models.Role.INSTITUTION,
+        models.User.is_deleted == False
+    ).all()
     
     # 2. Get locks
     locks = db.query(models.EvaluationLock).all()
@@ -118,3 +122,61 @@ def unlock_institution(
     db.commit()
     
     return {"status": "unlocked"}
+
+class StatusOverrideRequest(BaseModel):
+    institution_id: str
+    year: int
+    branch: str
+    new_status: str
+    justification: str
+
+@router.post("/override-status")
+def override_status(
+    request: StatusOverrideRequest,
+    db: Session = Depends(db.get_db),
+    user: models.User = Depends(monitor.require_authority)
+):
+    """
+    Authority overrides the AI-generated status.
+    Logged in Audit Logs.
+    """
+    # 1. Update Metric
+    metric = db.query(models.InstitutionMetrics).filter(
+        models.InstitutionMetrics.institution_id == request.institution_id,
+        models.InstitutionMetrics.year == request.year,
+        models.InstitutionMetrics.branch == request.branch
+    ).first()
+    
+    if not metric:
+        raise HTTPException(status_code=404, detail="Metric record not found")
+        
+    old_status = metric.approval_outcome
+    metric.approval_outcome = request.new_status
+    metric.detailed_analysis += f"\n\n[AUTHORITY OVERRIDE] Status changed from {old_status} to {request.new_status} by Authority ({user.email}). Justification: {request.justification}"
+    
+    # 2. Audit Log
+    log = models.AuditLog(
+        user_id=user.id,
+        action="STATUS_OVERRIDE",
+        target_institution_id=request.institution_id,
+        details=f"Changed {request.year}-{request.branch} from {old_status} to {request.new_status}. Reason: {request.justification}"
+    )
+    db.add(log)
+    db.commit()
+    
+    return {"msg": "Status updated and logged successfully."}
+
+@router.get("/logs/{institution_id}")
+def get_inst_chat_history(
+    institution_id: str,
+    db: Session = Depends(db.get_db),
+    user: models.User = Depends(monitor.require_authority)
+):
+    """
+    Get chat history for a specific institution (ReadOnly).
+    """
+    chats = db.query(models.ChatHistory).filter(
+        models.ChatHistory.institution_id == institution_id
+    ).order_by(models.ChatHistory.timestamp.desc()).all()
+    
+    return chats

@@ -27,16 +27,49 @@ export default function Chatbot() {
         setLoading(true);
 
         try {
-            const res = await axios.post(`${API_URL}/api/chat/message`, {
-                institution_id: user.institution_id,
-                query: userMsg
-            }, {
-                headers: { Authorization: `Bearer ${user.token}` }
+            // Streaming Implementation
+            setMessages(prev => [...prev, { sender: 'BOT', text: '' }]); // Empty placeholder
+
+            const response = await fetch(`${API_URL}/api/chat/stream`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${user.token}`
+                },
+                body: JSON.stringify({
+                    institution_id: user.institution_id,
+                    query: userMsg
+                })
             });
 
-            setMessages(prev => [...prev, { sender: 'BOT', text: res.data.response }]);
+            if (!response.body) throw new Error("No response body");
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let done = false;
+
+            while (!done) {
+                const { value, done: doneReading } = await reader.read();
+                done = doneReading;
+                const chunkValue = decoder.decode(value, { stream: true });
+
+                const chars = chunkValue.split('');
+                for (const char of chars) {
+                    setMessages(prev => {
+                        const newMsgs = [...prev];
+                        const lastIndex = newMsgs.length - 1;
+                        const lastMsg = { ...newMsgs[lastIndex] };
+                        lastMsg.text += char;
+                        newMsgs[lastIndex] = lastMsg;
+                        return newMsgs;
+                    });
+                    // "Real Power" smooth typing delay
+                    await new Promise(r => setTimeout(r, 50));
+                }
+            }
         } catch (err) {
-            setMessages(prev => [...prev, { sender: 'BOT', text: "Error: Unable to reach decision engine." }]);
+            console.error(err);
+            setMessages(prev => [...prev, { sender: 'BOT', text: "Error: Connection lost." }]);
         } finally {
             setLoading(false);
         }

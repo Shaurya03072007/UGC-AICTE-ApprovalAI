@@ -23,23 +23,23 @@ def on_startup():
     init_db()
 
 from backend.auth import router as auth_router
-from backend.ingestion import router as ingestion_router
+from backend.api import admin as admin_router
+
 from backend.api import router as api_router
+from backend.api import appeals as appeals_router # New
+from backend.api import authority as authority_router
 
 app.include_router(auth_router.router, prefix="/auth", tags=["Auth"])
-app.include_router(ingestion_router.router, prefix="/ingest", tags=["Ingestion"])
+app.include_router(admin_router.router)
+app.include_router(authority_router.router) # Registers /authority/queue etc.
+
 app.include_router(api_router.router, prefix="/api", tags=["API"])
+app.include_router(appeals_router.router, prefix="/api/appeals", tags=["Appeals"]) # New
 
 # CORS Setup
-origins = [
-    "http://localhost:5173", # Vite default
-    "http://localhost:5174", # Vite fallback port
-    "http://localhost:3000",
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

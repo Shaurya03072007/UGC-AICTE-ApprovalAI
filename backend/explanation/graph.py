@@ -26,9 +26,9 @@ def generate_explanation_graph(policy_result: Dict[str, Any]) -> Dict[str, Any]:
         prefix = f"[{b_name}]"
         
         # 1. Strengths
-        if scores["outcome"] > 0.8:
+        if (scores.get("outcome") or 0) > 0.8:
             strengths.append(f"{prefix} Excellent outcomes (Placement/Research)")
-        if scores["environment"] > 0.8:
+        if (scores.get("environment") or 0) > 0.8:
             strengths.append(f"{prefix} Superior student life quality")
             
         # 2. Weaknesses & Logic

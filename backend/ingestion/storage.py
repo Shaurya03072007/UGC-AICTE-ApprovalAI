@@ -4,7 +4,14 @@ import os
 from datetime import datetime
 from fastapi import UploadFile, HTTPException
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# FIX: Ensure BASE_DIR is correct regardless of where script is run
+# We assume the script is run from project root, so 'backend' is in CWD.
+if os.path.exists(os.path.join(os.getcwd(), "backend", "data")):
+    BASE_DIR = os.path.join(os.getcwd(), "backend")
+else:
+    # Fallback to relative path from this file
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 DATA_DIR = os.path.join(BASE_DIR, "data", "raw")
 
 def get_file_hash(file_path: str) -> str:
@@ -57,6 +64,9 @@ def get_latest_file(institution_id: str) -> str:
         
     # Sort by timestamp in filename (assuming format ID_TIMESTAMP.csv)
     # The timestamp format YYYYMMDD_HHMMSS sorts lexicographically.
-    files.sort(reverse=True)
-    
-    return os.path.join(inst_dir, files[0])
+    try:
+        files.sort(reverse=True)
+        return os.path.join(inst_dir, files[0])
+    except Exception as e:
+        print(f"[STORAGE ERROR] Could not sort files: {e}")
+        return None
